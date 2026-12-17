@@ -71,7 +71,7 @@ function Wizard() {
   const timesRef = useRef<HTMLDivElement>(null);
 
   const svc = info?.services.find((s) => s.id === serviceId);
-  const cal = useApi<{ days: Record<string, DayInfo> }>(serviceId ? `/api/availability?service=${serviceId}&month=${month}` : null);
+  const cal = useApi<{ days: Record<string, DayInfo>; sundayFeeCents?: number }>(serviceId ? `/api/availability?service=${serviceId}&month=${month}` : null);
   const slots = useApi<{ slots: string[]; taken: string[]; status: string }>(serviceId && date ? `/api/availability?service=${serviceId}&date=${date}` : null);
   const monthHasSlots = cal.data ? Object.values(cal.data.days).some((d) => d.status === 'available') : true;
   const cats = ['Todos', ...Array.from(new Set((info?.services ?? []).map((s) => s.category)))];
@@ -184,7 +184,11 @@ function Wizard() {
               <p className="text-[11px] uppercase tracking-[.25em] text-ouro-2">Seu horário</p>
               <p className="font-display text-3xl font-semibold leading-tight">{svc.name}</p>
               <p className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-white/90"><span className="inline-flex items-center gap-1.5 capitalize"><IconCalendar width={16} height={16} />{longDate(date)}</span><span className="inline-flex items-center gap-1.5"><IconClock width={16} height={16} />{time}</span></p>
-              <p className="border-t border-white/20 pt-2 text-sm">Valor {brl(svc.price_cents)}{svc.deposit_required && svc.deposit_cents > 0 ? `  ·  sinal de ${brl(svc.deposit_cents)} para garantir o horário` : ''}</p>
+              {(() => { const fee = new Date(`${date}T12:00:00Z`).getUTCDay() === 0 ? cal.data?.sundayFeeCents ?? 0 : 0; return (<>
+                {fee > 0 && <p className="flex justify-between border-t border-white/20 pt-2 text-sm"><span>{svc.name}</span><span>{brl(svc.price_cents)}</span></p>}
+                {fee > 0 && <p className="flex justify-between text-sm"><span>Taxa de domingo</span><span>+ {brl(fee)}</span></p>}
+                <p className="border-t border-white/20 pt-2 text-sm">{fee > 0 ? <b>Total {brl(svc.price_cents + fee)}</b> : <>Valor {brl(svc.price_cents)}</>}{svc.deposit_required && svc.deposit_cents > 0 ? `  ·  sinal de ${brl(svc.deposit_cents)} para garantir o horário` : ''}</p>
+              </>); })()}
             </Card>
             <Card className="space-y-3">
               <h2 className="text-3xl font-semibold text-rose-600">Seus dados</h2>

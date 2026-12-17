@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { db, handle, HttpError, loadAvailability, loadBusy } from '@/lib/server';
+import { db, getSettings, handle, HttpError, loadAvailability, loadBusy } from '@/lib/server';
 import { computeDay } from '@/lib/availability';
 import { addDays } from '@/lib/time';
 
@@ -12,7 +12,9 @@ export const GET = handle(async (req: NextRequest) => {
   const { data: svc } = await db().from('services').select('duration_min,active').eq('id', serviceId).maybeSingle();
   if (!svc || !svc.active) throw new HttpError(404, 'Procedimento não encontrado');
   await db().rpc('expire_holds');
-  const cfg = await loadAvailability();
+  const settings = await getSettings();
+  const cfg = await loadAvailability(settings);
+  const sundayFeeCents = settings.sundays.fee_cents;
   const month = q.get('month'), date = q.get('date');
   if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
     return NextResponse.json(computeDay(date, svc.duration_min, cfg, await loadBusy(date, date)));
@@ -26,7 +28,7 @@ export const GET = handle(async (req: NextRequest) => {
       const r = computeDay(d, svc.duration_min, cfg, busy);
       days[d] = { status: r.status, count: r.slots.length, taken: r.taken.length };
     }
-    return NextResponse.json({ days });
+    return NextResponse.json({ days, sundayFeeCents });
   }
   throw new HttpError(400, 'Informe month ou date');
 });

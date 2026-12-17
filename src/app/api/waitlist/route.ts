@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { z } from 'zod';
-import { db, handle, HttpError } from '@/lib/server';
+import { db, getSettings, handle, HttpError } from '@/lib/server';
 import { isSunday, normalizePhone } from '@/lib/time';
 
 const Body = z.object({
@@ -13,7 +13,8 @@ export const POST = handle(async (req: NextRequest) => {
   const b = Body.parse(await req.json());
   const phone = normalizePhone(b.phone);
   if (!phone) throw new HttpError(400, 'WhatsApp inválido.');
-  if (b.dates.some(isSunday)) throw new HttpError(400, 'Não atendemos aos domingos. Escolha outra data.');
+  const open = new Set(((await getSettings()).sundays?.open ?? []).map((x) => x.date));
+  if (b.dates.some((d) => isSunday(d) && !open.has(d))) throw new HttpError(400, 'Não atendemos neste domingo. Escolha outra data.');
   const { error } = await db().from('waitlist').insert({ name: b.name, phone_e164: phone, service_id: b.serviceId, preferred_dates: b.dates, periods: b.periods, whatsapp_consent: true });
   if (error) throw error;
   return NextResponse.json({ ok: true }, { status: 201 });

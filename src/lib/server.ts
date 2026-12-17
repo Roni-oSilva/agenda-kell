@@ -57,6 +57,8 @@ export type Settings = {
   policy: { text: string };
   pix_manual: { enabled: boolean; key: string; key_type: 'cpf' | 'cnpj' | 'phone' | 'email' | 'random'; holder: string; city: string };
   whatsapp: { enabled: boolean; confirmation: boolean; reminder_24h: boolean; reminder_2h: boolean; waitlist: boolean; followup: boolean; language: string; templates: Record<string, string> };
+  /** domingos liberados para atendimento (domingo é fechado por padrão) */
+  sundays: { open: { date: string; open_time: string; close_time: string }[]; fee_cents: number };
 };
 const DEFAULTS = {
   studio: { name: 'Nail Designer', whatsapp_contact: '' },
@@ -65,6 +67,7 @@ const DEFAULTS = {
   policy: { text: 'O sinal garante a reserva do horário. Em caso de cancelamento pela cliente, o sinal não é devolvido. Se o cancelamento for feito pela profissional, entraremos em contato para resolver a situação.' },
   pix_manual: { enabled: false, key: '', key_type: 'phone', holder: '', city: '' },
   whatsapp: { enabled: true, confirmation: true, reminder_24h: true, reminder_2h: false, waitlist: true, followup: true, language: 'pt_BR', templates: { confirmation: 'confirmacao_agendamento', reminder_24h: 'lembrete_24h', reminder_2h: 'lembrete_2h', waitlist: 'vaga_disponivel', followup: 'retorno_manutencao' } },
+  sundays: { open: [] as { date: string; open_time: string; close_time: string }[], fee_cents: 3000 },
 };
 export async function getSettings(): Promise<Settings> {
   const { data } = await db().from('settings').select('key,value');
@@ -86,8 +89,15 @@ export async function loadAvailability(s?: Settings) {
   const cfg: AvailabilityConfig = {
     weeklyHours: wh.data ?? [], breaks: br.data ?? [], blocks: bl.data ?? [], weeklySlots: ws.data ?? [],
     stepMin: st.booking.slot_step_min, minNoticeHours: st.booking.min_notice_hours, maxDaysAhead: st.booking.max_days_ahead,
+    sundays: st.sundays?.open ?? [],
   };
   return cfg;
+}
+
+/** O domingo é fechado por padrão; só abre quando a data foi liberada no painel. */
+export async function isOpenSunday(date: string) {
+  const st = await getSettings();
+  return (st.sundays?.open ?? []).some((x) => x.date === date);
 }
 
 /** Reservas que ocupam agenda entre duas datas (ignora reservas temporárias vencidas). */

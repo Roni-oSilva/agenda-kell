@@ -4,12 +4,16 @@ export type WeeklyHour = { weekday: number; active: boolean; open_time: string; 
 export type Break = { weekday: number | null; start_time: string; end_time: string };
 export type Block = { date_from: string; date_to: string; start_time: string | null; end_time: string | null };
 export type WeeklySlot = { weekday: number; slot_time: string };
+/** Domingo liberado pela profissional (o domingo é fechado por padrão). */
+export type OpenSunday = { date: string; open_time: string; close_time: string };
 export type Busy = { start: Date; end: Date };
 export type AvailabilityConfig = {
   weeklyHours: WeeklyHour[]; breaks: Break[]; blocks: Block[];
   /** horários fixos de início por dia da semana (se o dia tiver, valem no lugar de abertura/fechamento + intervalo) */
   weeklySlots?: WeeklySlot[];
   stepMin: number; minNoticeHours: number; maxDaysAhead: number;
+  /** domingos liberados um a um no painel */
+  sundays?: OpenSunday[];
 };
 
 /** Intervalos (minutos do dia) indisponíveis na data. `null` = dia inteiro bloqueado. */
@@ -32,15 +36,19 @@ export function computeDay(date: string, durationMin: number, cfg: AvailabilityC
   const today = todayBR(now);
   if (date < today) return { status: 'past', slots: [], taken: [] };
   if (date > addDays(today, cfg.maxDaysAhead)) return { status: 'out_of_range', slots: [], taken: [] };
-  if (isSunday(date)) return { status: 'closed', slots: [], taken: [] }; // domingo nunca abre
-  const hours = cfg.weeklyHours.find((h) => h.weekday === weekdayOf(date));
+  let hours = cfg.weeklyHours.find((h) => h.weekday === weekdayOf(date));
+  if (isSunday(date)) { // domingo só abre quando a profissional libera aquela data
+    const sd = (cfg.sundays ?? []).find((x) => x.date === date);
+    if (!sd) return { status: 'closed', slots: [], taken: [] };
+    hours = { weekday: 0, active: true, open_time: sd.open_time, close_time: sd.close_time };
+  }
   if (!hours || !hours.active) return { status: 'closed', slots: [], taken: [] };
   const un = unavailableRanges(date, cfg);
   if (un === null) return { status: 'blocked', slots: [], taken: [] };
 
   const earliest = now.getTime() + cfg.minNoticeHours * 3600_000;
   const slots: string[] = [], taken: string[] = [];
-  const fixed = (cfg.weeklySlots ?? []).filter((x) => x.weekday === weekdayOf(date)).map((x) => hmToMin(x.slot_time)).sort((x, y) => x - y);
+  const fixed = (isSunday(date) ? [] : cfg.weeklySlots ?? []).filter((x) => x.weekday === weekdayOf(date)).map((x) => hmToMin(x.slot_time)).sort((x, y) => x - y);
   const open = hmToMin(hours.open_time), close = hmToMin(hours.close_time);
   const candidates: number[] = [];
   if (fixed.length) candidates.push(...fixed);

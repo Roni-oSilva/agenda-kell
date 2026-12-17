@@ -1,5 +1,5 @@
 import 'server-only';
-import { db, getSettings, HttpError, slotsFor, audit } from './server';
+import { db, getSettings, HttpError, slotsFor, audit, isOpenSunday } from './server';
 import { toInstant, normalizePhone, dateOfInstant, isSunday } from './time';
 import { isValidCpf } from './cpf';
 import { queueConfirmation } from './notify';
@@ -55,7 +55,7 @@ export type CreateInput = {
 };
 
 export async function createBooking(i: CreateInput) {
-  if (isSunday(i.date)) throw new HttpError(400, 'Não atendemos aos domingos.');
+  if (isSunday(i.date) && !(await isOpenSunday(i.date))) throw new HttpError(400, 'Não atendemos neste domingo.');
   await db().rpc('expire_holds'); // libera reservas temporárias vencidas antes de checar conflito
   const settings = await getSettings();
   const { data: svc } = await db().from('services').select('*').eq('id', i.serviceId).maybeSingle();
@@ -78,7 +78,7 @@ export async function createBooking(i: CreateInput) {
 
   const { data: b, error } = await db().from('bookings').insert({
     customer_id: customer.id, service_id: service.id, service_name: service.name, duration_min: service.duration_min,
-    total_cents: service.price_cents, deposit_cents: deposit, start_at: start.toISOString(), end_at: end.toISOString(),
+    total_cents: service.price_cents + (isSunday(i.date) ? settings.sundays.fee_cents : 0), deposit_cents: deposit, // domingo tem taxa extra start_at: start.toISOString(), end_at: end.toISOString(),
     status: needsPayment ? 'aguardando_pagamento' : i.actor === 'admin' ? 'confirmado' : 'aguardando_confirmacao',
     hold_expires_at: needsPayment ? hold.toISOString() : null, policy_accepted_at: i.policyAccepted ? new Date().toISOString() : null,
     whatsapp_consent: customer.whatsapp_consent, notes: i.notes ?? null, created_by: i.actor,
@@ -119,11 +119,14 @@ export async function setStatus(id: string, status: string, o: { reason?: string
 }
 
 export async function reschedule(id: string, date: string, time: string, by: string) {
-  if (isSunday(date)) throw new HttpError(400, 'Não atendemos aos domingos.');
+  if (isSunday(date) && !(await isOpenSunday(date))) throw new HttpError(400, 'Não atendemos neste domingo.');
   const { data: cur } = await db().from('bookings').select('*').eq('id', id).single();
   if (!cur) throw new HttpError(404, 'Agendamento não encontrado');
   const start = toInstant(date, time), end = new Date(start.getTime() + cur.duration_min * 60_000);
-  const { error } = await db().from('bookings').update({ start_at: start.toISOString(), end_at: end.toISOString(), updated_at: new Date().toISOString() }).eq('id', id);
+  // taxa de domingo: entra ao mudar para um domingo e sai ao mudar de um domingo para outro dia
+  const fee = (await getSettings()).sundays.fee_cents, antes = isSunday(dateOfInstant(cur.start_at)), depois = isSunday(date);
+  const total = cur.total_cents + (depois && !antes ? fee : !depois && antes ? -fee : 0);
+  const { error } = await db().from('bookings').update({ start_at: start.toISOString(), end_at: end.toISOString(), total_cents: Math.max(0, total), updated_at: new Date().toISOString() }).eq('id', id);
   if (error) { if (error.code === '23P01') throw new HttpError(409, 'Esse horário conflita com outro atendimento.'); throw error; }
   await db().from('notifications').update({ status: 'cancelado' }).eq('booking_id', id).eq('status', 'pendente').in('kind', ['reminder_24h', 'reminder_2h']);
   await audit(by, 'reagendar', 'booking', id, { de: cur.start_at, para: start.toISOString() });

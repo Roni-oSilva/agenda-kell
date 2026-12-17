@@ -44,9 +44,17 @@ describe('availability', () => {
     expect(r.slots).toEqual(['08:00', '15:00', '18:00']);
     expect(r.taken).toEqual(['13:00']);
   });
-  it('domingo nunca abre, mesmo que alguém ative o dia na configuração', () => {
+  it('domingo não abre pelo horário semanal, mesmo que alguém ative o dia', () => {
     const openSunday = { ...cfg, weeklyHours: [0, 1, 2, 3, 4, 5, 6].map((d) => wh(d, true)) };
     expect(computeDay('2026-11-22', 60, openSunday, [], now).status).toBe('closed');
+  });
+  it('domingo liberado no painel abre só naquela data, com o horário escolhido', () => {
+    const c = { ...cfg, breaks: [], sundays: [{ date: '2026-11-22', open_time: '09:00', close_time: '12:00' }] };
+    const r = computeDay('2026-11-22', 60, c, [], now);
+    expect(r.status).toBe('available');
+    expect(r.slots[0]).toBe('09:00');
+    expect(r.slots[r.slots.length - 1]).toBe('11:00');
+    expect(computeDay('2026-11-29', 60, c, [], now).status).toBe('closed'); // outro domingo continua fechado
   });
   it('dia fechado, bloqueado, passado e fora do limite', () => {
     expect(computeDay('2026-11-22', 60, cfg, [], now).status).toBe('closed');
