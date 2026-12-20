@@ -148,7 +148,7 @@ function Wizard() {
             <Card className="flex items-center justify-between gap-3 !py-3"><span className="font-display text-xl font-semibold text-rose-600">{svc.name}</span><span className="text-sm font-medium text-nude-700">{brl(svc.price_cents)}</span></Card>
             <Card>
               <h2 className="mb-3 text-3xl font-semibold text-rose-600">Escolha o dia</h2>
-              <Calendar month={month} days={cal.data?.days ?? null} selected={date} onSelect={(d) => { setDate(d); setTime(null); }} onMonth={setMonth} />
+              <Calendar month={month} days={cal.data?.days ?? null} selected={date} onSelect={(d) => { setDate(d); setTime(null); }} onMonth={setMonth} sundayFeeCents={cal.data?.sundayFeeCents ?? 0} />
               {cal.data && !monthHasSlots && <p className="mt-3 text-sm">Sem horários neste mês. <Link className="text-rose-600 underline" href={`/espera?servico=${serviceId}`}>Entrar na lista de espera</Link></p>}
             </Card>
             {date && (

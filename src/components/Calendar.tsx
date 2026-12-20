@@ -1,5 +1,6 @@
 'use client';
-import { addDays, todayBR, weekdayOf } from '@/lib/time';
+import { useEffect, useState } from 'react';
+import { addDays, brl, todayBR, weekdayOf } from '@/lib/time';
 import { IconBack, IconChevron } from './Icons';
 
 export type DayInfo = { status: string; count: number; taken?: number };
@@ -11,9 +12,11 @@ export function shiftMonth(m: string, delta: number) {
   return d.toISOString().slice(0, 7);
 }
 
-export default function Calendar({ month, days, selected, onSelect, onMonth }: {
-  month: string; days: Record<string, DayInfo> | null; selected: string | null; onSelect: (d: string) => void; onMonth: (m: string) => void;
+export default function Calendar({ month, days, selected, onSelect, onMonth, sundayFeeCents = 0 }: {
+  month: string; days: Record<string, DayInfo> | null; selected: string | null; onSelect: (d: string) => void; onMonth: (m: string) => void; sundayFeeCents?: number;
 }) {
+  const [tip, setTip] = useState<string | null>(null); // domingo cujo "?" está aberto
+  useEffect(() => { if (!tip) return; const t = setTimeout(() => setTip(null), 6000); return () => clearTimeout(t); }, [tip]);
   const first = `${month}-01`;
   const last = addDays(`${shiftMonth(month, 1)}-01`, -1);
   // domingo liberado no painel: o mês ganha a coluna de domingo
@@ -47,12 +50,31 @@ export default function Calendar({ month, days, selected, onSelect, onMonth }: {
             : info?.status === 'full' ? 'bg-nude-100 text-nude-700/70 line-through decoration-rose-200'
             : info?.status === 'blocked' ? 'bg-nude-200/70 text-nude-700/60'
             : 'text-nude-200';
-          return (
+          const domingo = sunOpen(d); // domingo liberado ganha o "?" dourado e o aviso da taxa
+          const ladoDireito = i % (comDomingo ? 7 : 6) >= (comDomingo ? 5 : 4);
+          const btn = (
             <button key={d} type="button" disabled={!ok} onClick={() => onSelect(d)} title={info ? (ok ? `${info.count} horários` : legend[info.status]) : ''} aria-pressed={sel}
               className={`relative aspect-square min-h-11 rounded-2xl text-sm transition duration-300 ${state} ${d === today && !sel ? 'ring-2 ring-ouro/70' : ''}`}>
               {+d.slice(8)}
               {ok && <span className="absolute bottom-1 left-1/2 flex -translate-x-1/2 gap-0.5"><i className={`h-1 w-1 rounded-full ${sel ? 'bg-white/80' : 'bg-ouro'}`} />{!!info?.taken && <i className={`h-1 w-1 rounded-full ${sel ? 'bg-white/80' : 'bg-rose-500'}`} />}</span>}
             </button>
+          );
+          if (!ok) return btn; // "?" em todo dia que tem horário livre
+          return (
+            <div key={d} className="relative">
+              {btn}
+              <button type="button" aria-label={`Ver horários livres do dia ${+d.slice(8)}`} aria-expanded={tip === d} onClick={(e) => { e.stopPropagation(); setTip(tip === d ? null : d); }}
+                className={`absolute -right-1 -top-1 z-10 grid h-5 w-5 place-items-center rounded-full text-[11px] font-bold text-white shadow-md ring-2 ring-white transition hover:scale-110 ${domingo ? 'animate-pulseRing bg-ouro' : 'bg-rose-500'}`}>?</button>
+              {tip === d && (
+                <div role="tooltip" className={`absolute top-full z-20 mt-2 w-56 animate-fadeIn rounded-2xl bg-nude-900 p-3 text-left text-xs leading-relaxed text-white shadow-xl ${ladoDireito ? 'right-0' : 'left-0'}`}>
+                  <i className={`absolute -top-1.5 h-3 w-3 rotate-45 bg-nude-900 ${ladoDireito ? 'right-4' : 'left-4'}`} />
+                  {domingo ? <b className="block text-sm text-ouro-2">Domingo liberado ✨</b> : <b className="block text-sm text-ouro-2">Horários livres ✨</b>}
+                  {domingo && <span className="block">Normalmente não atendemos aos domingos, mas abrimos horários neste dia.</span>}
+                  <span className="mt-1 block"><b>{info?.count ?? 0}</b> {info?.count === 1 ? 'horário livre' : 'horários livres'} neste dia{info?.taken ? <> · {info.taken} já {info.taken === 1 ? 'reservado' : 'reservados'}</> : null}.</span>
+                  {domingo && sundayFeeCents > 0 && <span className="mt-1 block">Taxa extra de domingo: <b className="whitespace-nowrap">+ {brl(sundayFeeCents)}</b></span>}
+                  <span className="mt-1 block text-white/70">Toque no dia para escolher o horário.</span>
+                </div>)}
+            </div>
           );
         })}
       </div>
@@ -60,6 +82,8 @@ export default function Calendar({ month, days, selected, onSelect, onMonth }: {
         <span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full bg-rose-200" />com horários</span>
         <span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full bg-nude-200" />sem horários ou fechado</span><span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full ring-2 ring-ouro/70" />hoje</span>
         <span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full bg-rose-500" />já tem horários ocupados</span>
+        <span className="inline-flex items-center gap-1"><i className="grid h-3.5 w-3.5 place-items-center rounded-full bg-rose-500 text-[9px] font-bold not-italic text-white">?</i>toque no ? para ver os horários livres</span>
+        {comDomingo && <span className="inline-flex items-center gap-1"><i className="grid h-3.5 w-3.5 place-items-center rounded-full bg-ouro text-[9px] font-bold not-italic text-white">?</i>domingo liberado</span>}
       </p>
     </div>
   );

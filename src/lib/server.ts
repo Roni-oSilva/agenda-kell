@@ -27,8 +27,13 @@ export function handle<A extends unknown[]>(fn: (...a: A) => Promise<Response>) 
       if (e instanceof HttpError) return NextResponse.json({ error: e.message }, { status: e.status });
       if (e && typeof e === 'object' && 'issues' in e) return NextResponse.json({ error: 'Dados inválidos', issues: (e as { issues: unknown }).issues }, { status: 400 });
       console.error('[api-error]', e);
-      try { await db().from('audit_log').insert({ actor: 'sistema', action: 'erro', data: { message: String((e as Error)?.message ?? e) } }); } catch { /* ignore */ }
-      return NextResponse.json({ error: 'Erro interno' }, { status: 500 });
+      const x = (e ?? {}) as { message?: string; details?: string; hint?: string; code?: string };
+      const motivo = [x.message ?? String(e), x.details, x.hint].filter(Boolean).join(' — ') + (x.code ? ` (código ${x.code})` : '');
+      try { await db().from('audit_log').insert({ actor: 'sistema', action: 'erro', data: { message: motivo } }); } catch { /* ignore */ }
+      // no painel (rotas /api/admin) mostra o motivo real para a profissional; para as clientes continua genérico
+      const req = a[0] as { url?: string } | undefined;
+      const doPainel = typeof req?.url === 'string' && new URL(req.url).pathname.startsWith('/api/admin/');
+      return NextResponse.json({ error: doPainel ? `Erro interno: ${motivo}` : 'Erro interno' }, { status: 500 });
     }
   };
 }
