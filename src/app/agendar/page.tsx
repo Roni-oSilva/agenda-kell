@@ -3,6 +3,7 @@ import { Suspense, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Calendar, { type DayInfo } from '@/components/Calendar';
+import JaAgendou from '@/components/JaAgendou';
 import { IconBack, IconCalendar, IconCard, IconCheck, IconClock, IconSparkle, IconUser } from '@/components/Icons';
 import { api, Btn, Card, Field, inputCls, Msg, useApi } from '@/lib/client';
 import { formatCpf, isValidCpf } from '@/lib/cpf';
@@ -107,6 +108,7 @@ function Wizard() {
         <div className="gold-line mx-auto mt-3 w-28" />
         <p className="mt-3 text-sm text-nude-700">Escolha o procedimento, o dia e o horário. Não precisa criar conta.</p>
       </header>
+      {step === 0 && <JaAgendou />}
       <Stepper step={step} onGo={(i) => { setErr(''); setStep(i); }} />
 
       <div key={step} className="animate-slideX">
