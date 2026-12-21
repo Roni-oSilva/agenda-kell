@@ -78,7 +78,9 @@ export async function createBooking(i: CreateInput) {
 
   const { data: b, error } = await db().from('bookings').insert({
     customer_id: customer.id, service_id: service.id, service_name: service.name, duration_min: service.duration_min,
-    total_cents: service.price_cents + (isSunday(i.date) ? settings.sundays.fee_cents : 0), deposit_cents: deposit, // domingo tem taxa extra start_at: start.toISOString(), end_at: end.toISOString(),
+    // domingo tem taxa extra somada ao total
+    total_cents: service.price_cents + (isSunday(i.date) ? settings.sundays.fee_cents : 0), deposit_cents: deposit,
+    start_at: start.toISOString(), end_at: end.toISOString(),
     status: needsPayment ? 'aguardando_pagamento' : i.actor === 'admin' ? 'confirmado' : 'aguardando_confirmacao',
     hold_expires_at: needsPayment ? hold.toISOString() : null, policy_accepted_at: i.policyAccepted ? new Date().toISOString() : null,
     whatsapp_consent: customer.whatsapp_consent, notes: i.notes ?? null, created_by: i.actor,
